@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>Panel</title>
+<style>
+  :root {
+    --fondo: #f6f7f9; --tarjeta: #ffffff; --texto: #1d2330; --suave: #6b7280; --borde: #e3e6eb;
+    --positivo: #13795b; --negativo: #b42318; --acento: #2f5bd3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fondo: #12151b; --tarjeta: #1b1f27; --texto: #e7e9ee; --suave: #9aa1ad; --borde: #2a303b;
+      --positivo: #4cc38a; --negativo: #f2726b; --acento: #7c9cf5;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fondo); color: var(--texto);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 12px 16px 48px; }
+  .barra + h2, .barra + #bloque-ajustes[hidden] + h2 { margin-top: 4px; }
+  h2 { font-size: 15px; margin: 28px 0 10px; color: var(--suave); font-weight: 600;
+       text-transform: uppercase; letter-spacing: .04em; }
+  h2:first-child { margin-top: 0; }
+  #bloque-ajustes h2 { margin-top: 0; }
+  .barra { display: flex; justify-content: flex-end; }
+  #resumen { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 4px; }
+  #resumen .tile { padding: 4px 8px; border-radius: 6px; }
+  #resumen .tile .k { font-size: 11px; white-space: nowrap; }
+  #resumen .tile .v { font-size: 15px; margin-top: 0; line-height: 1.25; }
+  #resumen .tile .s { font-size: 11px; line-height: 1.2; }
+  .boton { font: inherit; font-size: 13px; color: var(--acento); background: var(--tarjeta);
+           border: 1px solid var(--borde); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+  .boton:hover { border-color: var(--acento); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+  .tile { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 10px; padding: 12px 14px; }
+  .tile .k { color: var(--suave); font-size: 12px; }
+  .tile .v { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .tile .s { color: var(--suave); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .tabla { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 10px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 7px 12px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--borde); }
+  th { color: var(--suave); font-size: 12px; font-weight: 600; position: sticky; top: 0; background: var(--tarjeta); }
+  th:first-child, td:first-child { text-align: left; }
+  tr:last-child td { border-bottom: 0; }
+  tfoot td { font-weight: 600; }
+  .pos { color: var(--positivo); } .neg { color: var(--negativo); } .nulo { color: var(--suave); }
+  .punto { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px;
+           background: var(--borde); vertical-align: middle; }
+  .punto.cerrada { background: var(--positivo); }
+  .aviso { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 10px; padding: 16px;
+           color: var(--suave); }
+  .leyenda { color: var(--suave); font-size: 12px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <div id="error" class="aviso" hidden></div>
+  <div id="contenido" hidden>
+    <div class="barra">
+      <button type="button" class="boton" id="ver-ajustes" aria-expanded="false">Ver ajustes</button>
+    </div>
+    <div id="bloque-ajustes" hidden>
+      <h2>Ajustes</h2>
+      <div class="tiles" id="ajustes"></div>
+    </div>
+    <h2>Resumen</h2>
+    <div class="tiles" id="resumen"></div>
+    <h2>Historial</h2>
+    <div class="tabla"><table>
+      <thead><tr><th>Fecha</th><th>Entrada</th><th>Salida</th><th>Resultado</th></tr></thead>
+      <tbody id="historial"></tbody>
+      <tfoot>
+        <tr><td colspan="3">Resultado total</td><td id="total"></td></tr>
+        <tr><td colspan="3">Resultado de las cerradas</td><td id="cerrado"></td></tr>
+      </tfoot>
+    </table></div>
+    <p class="leyenda"><span class="punto cerrada"></span>cerrada &nbsp; <span class="punto"></span>abierta
+      (resultado esperado). Comisiones descontadas.</p>
+  </div>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+function num(x, dec) {
+  if (x === null || x === undefined) return "–";
+  return Number(x).toLocaleString("es-ES", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+}
+function signo(x, dec) {
+  if (x === null || x === undefined) return "–";
+  return (x > 0 ? "+" : "") + num(x, dec);
+}
+function clase(x) { return x === null || x === undefined ? "nulo" : x > 0 ? "pos" : x < 0 ? "neg" : ""; }
+function fecha(ms) {
+  return new Date(ms).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", year: "2-digit",
+                                               hour: "2-digit", minute: "2-digit" });
+}
+function celda(fila, texto, cls) {
+  const td = document.createElement("td");
+  td.textContent = texto;
+  if (cls) td.className = cls;
+  fila.appendChild(td);
+  return td;
+}
+function tiles(destino, lista) {
+  destino.replaceChildren();
+  for (const [k, v, s] of lista) {
+    const d = document.createElement("div");
+    d.className = "tile";
+    const a = document.createElement("div"); a.className = "k"; a.textContent = k;
+    const b = document.createElement("div"); b.className = "v"; b.textContent = v;
+    d.append(a, b);
+    if (s) { const c = document.createElement("div"); c.className = "s"; c.textContent = s; d.append(c); }
+    destino.appendChild(d);
+  }
+}
+
+function pintar(d) {
+  const r = d.resumen, a = d.ajustes;
+  // TOTAL: liquidez disponible + lo que se cobraria si se ejecutan las salidas
+  // pendientes + las unidades libres al valor actual (sin descontar comisiones).
+  const total = r.liquidez_libre + d.pendientes.reduce((t, p) => t + p.valor * p.cantidad, 0)
+                + r.unidades_libres * r.valor_actual;
+  // RESULTADO ESPERADO: el de las salidas que aun no se han ejecutado.
+  const esperado = d.historial.reduce((t, f) => t + (!f.cerrada && f.resultado !== null ? f.resultado : 0), 0);
+
+  // Precio de la ultima compra que se puede pagar con la liquidez (y el
+  // presupuesto) que queda. El bot reparte las compras que caben hasta el
+  // limite del rango, asi que la ultima queda en limite inferior - margen.
+  const restante = a.presupuesto === null ? r.liquidez_libre
+                   : Math.min(a.presupuesto - r.presupuesto_usado, r.liquidez_libre);
+  const caben = Math.floor(Math.max(restante, 0) / a.importe_entrada + 1e-9);
+  const llega = caben >= 1 && r.limite_inferior !== null ? r.limite_inferior / (1 + a.margen_pct / 100) : null;
+
+  tiles($("resumen"), [
+    ["Total", num(total, 2)],
+    ["Usado", num(r.presupuesto_usado, 2),
+     a.presupuesto === null ? "de todo el disponible" : "de " + num(a.presupuesto, 2)],
+    ["Liquidez", num(r.liquidez, 2), "libre " + num(r.liquidez_libre, 2)],
+    ["Resultado cerrado", signo(d.resultado_cerrado, 2)],
+    ["Resultado esperado", signo(esperado, 2)],
+    ["Próxima entrada", num(r.proxima_entrada, 3)],
+    ["Liquidez llega a", num(llega, 3), caben >= 1 ? caben + " entradas más" : "sin liquidez"],
+    ["Siguiente ciclo", "–"],
+  ]);
+  ultimo = d;
+  cuentaAtras();
+  tiles($("ajustes"), [
+    ["Estado", d.estado === "activo" ? "Activo" : "En pausa"],
+    ["Intervalo", num(a.intervalo_min, 0) + " min"],
+    ["Margen", num(a.margen_pct, 2) + " %"],
+    ["Presupuesto", a.presupuesto === null ? "Todo" : num(a.presupuesto, 2)],
+    ["Rango", num(a.rango_pct, 2) + " %"],
+    ["Límite superior", num(a.limite_superior, 2)],
+    ["Importe por entrada", num(a.importe_entrada, 2)],
+  ]);
+
+  const hist = $("historial");
+  hist.replaceChildren();
+  let anterior = null;
+  for (const f of d.historial) {
+    const tr = document.createElement("tr");
+    const nueva = anterior === null || anterior.t !== f.t || anterior.entrada !== f.entrada;
+    const td = celda(tr, nueva ? fecha(f.t) : "");
+    const punto = document.createElement("span");
+    punto.className = "punto" + (f.cerrada ? " cerrada" : "");
+    td.prepend(punto);
+    celda(tr, nueva ? num(f.entrada, 3) : "");
+    celda(tr, num(f.salida, 3));
+    celda(tr, signo(f.resultado, 3), clase(f.resultado));
+    hist.appendChild(tr);
+    anterior = f;
+  }
+  $("total").textContent = signo(d.resultado_total, 3);
+  $("total").className = clase(d.resultado_total);
+  $("cerrado").textContent = signo(d.resultado_cerrado, 3);
+  $("cerrado").className = clase(d.resultado_cerrado);
+
+  $("error").hidden = true;
+  $("contenido").hidden = false;
+}
+
+// Cuenta atras hasta el siguiente ciclo: el bot hace sus ciclos en los
+// multiplos de su intervalo en el reloj (con 15 min: :00, :15, :30, :45).
+let ultimo = null;
+function cuentaAtras() {
+  const tiles = $("resumen").querySelectorAll(".tile .v");
+  if (!ultimo || !tiles.length) return;
+  const celda = tiles[tiles.length - 1];
+  if (ultimo.estado !== "activo") { celda.textContent = "En pausa"; return; }
+  const periodo = ultimo.ajustes.intervalo_min * 60000;
+  const ahora = Date.now();
+  const falta = Math.max(0, Math.floor(ahora / periodo) * periodo + periodo - ahora);
+  const s = Math.ceil(falta / 1000);
+  celda.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") + " min";
+}
+setInterval(cuentaAtras, 1000);
+
+async function cargar() {
+  try {
+    const resp = await fetch("datos.json?t=" + Date.now(), { cache: "no-store" });
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    pintar(await resp.json());
+  } catch (e) {
+    if ($("contenido").hidden) {
+      $("error").textContent = "Todavía no hay datos.";
+      $("error").hidden = false;
+    }
+  }
+}
+$("ver-ajustes").addEventListener("click", () => {
+  const bloque = $("bloque-ajustes");
+  bloque.hidden = !bloque.hidden;
+  $("ver-ajustes").textContent = bloque.hidden ? "Ver ajustes" : "Ocultar ajustes";
+  $("ver-ajustes").setAttribute("aria-expanded", String(!bloque.hidden));
+});
+cargar();
+setInterval(cargar, 60000);
+</script>
+</body>
+</html>
