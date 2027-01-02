@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>Panel</title>
+<script>
+// GitHub Pages guarda index.html en cache 10 minutos. Para ver siempre el
+// diseno mas reciente, se vuelve a pedir con ?v=<hora> (URL nueva = sin cache).
+// Solo si no lleva ?v o si es de hace mas de 1 minuto (por ejemplo, un marcador).
+(function () {
+  var v = Number(new URLSearchParams(location.search).get("v"));
+  if (!v || Math.abs(Date.now() - v) > 60000) {
+    location.replace(location.pathname + "?v=" + Date.now() + location.hash);
+  }
+})();
+</script>
+<style>
+  :root {
+    --fondo: #f6f7f9; --tarjeta: #ffffff; --texto: #1d2330; --suave: #6b7280; --borde: #e3e6eb;
+    --positivo: #13795b; --negativo: #b42318; --acento: #2f5bd3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fondo: #12151b; --tarjeta: #1b1f27; --texto: #e7e9ee; --suave: #9aa1ad; --borde: #2a303b;
+      --positivo: #4cc38a; --negativo: #f2726b; --acento: #7c9cf5;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fondo); color: var(--texto);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 5px 16px 48px; }
+  h2 { font-size: 15px; margin: 1px 0; color: var(--suave); font-weight: 600;
+       text-transform: uppercase; letter-spacing: .04em; }
+  /* Boton flotante de ajustes: tres rayas, fijo arriba a la derecha. */
+  #ver-ajustes { position: fixed; top: 5px; right: 5px; z-index: 5; width: 34px; height: 30px; padding: 0;
+                 display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px;
+                 box-shadow: 0 1px 4px rgba(0, 0, 0, .15); }
+  #ver-ajustes span { display: block; width: 16px; height: 2px; border-radius: 1px; background: var(--acento); }
+  #resumen { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 4px; }
+  #resumen .tile { padding: 4px 8px; border-radius: 6px; }
+  #resumen .tile .k { font-size: 11px; white-space: nowrap; }
+  #resumen .tile .v { font-size: 15px; margin-top: 0; line-height: 1.25; }
+  #resumen .tile .s { font-size: 11px; line-height: 1.2; }
+  .boton { font: inherit; font-size: 13px; color: var(--acento); background: var(--tarjeta);
+           border: 1px solid var(--borde); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+  .boton:hover { border-color: var(--acento); }
+  .cabecera { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+              margin: 1px 0; }
+  .cabecera h2 { margin: 0; }
+  .filtros { display: flex; gap: 3px; }
+  .cabecera h2 { white-space: nowrap; }
+  #desde-fecha { font-size: 12px; color: var(--suave); margin: 0 2px; }
+  .caja-fecha { position: relative; }
+  /* El selector del navegador se abre desde el boton; el campo queda invisible debajo. */
+  #elegir-fecha { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; opacity: 0;
+                  pointer-events: none; border: 0; padding: 0; }
+  .filtros .boton { padding: 3px 6px; font-size: 12px; }
+  .filtros .boton.activo { background: var(--acento); color: var(--tarjeta); border-color: var(--acento); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+  .tile { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 10px; padding: 12px 14px; }
+  .tile .k { color: var(--suave); font-size: 12px; }
+  .tile .v { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .tile .s { color: var(--suave); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .tabla { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 10px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 7px 12px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--borde); }
+  th { color: var(--suave); font-size: 12px; font-weight: 600; position: sticky; top: 0; background: var(--tarjeta); }
+  th:first-child, td:first-child { text-align: left; }
+  tr:last-child td { border-bottom: 0; }
+  .sumas { display: flex; justify-content: space-between; gap: 8px; margin: 1px 0 4px; padding: 0 2px;
+           font-size: 13px; color: var(--suave); font-variant-numeric: tabular-nums; }
+  .sumas b { font-weight: 600; }
+  /* Bloque titulo + filtros + sumas del historial: 10 px arriba y abajo. */
+  .bloque-historial { margin: 10px 0; }
+  .bloque-historial .cabecera { margin-top: 0; }
+  .bloque-historial .sumas { margin-bottom: 0; }
+  /* Historial en acordeon: fila de compra (se pulsa) y sus ventas debajo. */
+  .compra { cursor: pointer; font-weight: 600; }
+  .compra:hover td { background: var(--fondo); }
+  .flecha { display: inline-block; width: 10px; color: var(--suave); font-size: 11px; transition: transform .15s; }
+  .compra.abierta .flecha { transform: rotate(90deg); }
+  .venta td { color: var(--suave); font-size: 13px; }
+  .venta td:first-child { padding-left: 26px; }
+  .pos { color: var(--positivo); } .neg { color: var(--negativo); } .nulo { color: var(--suave); }
+  .punto { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px;
+           background: var(--borde); vertical-align: middle; }
+  .punto.cerrada { background: var(--positivo); }
+  .aviso { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 10px; padding: 16px;
+           color: var(--suave); }
+  .tocable { cursor: pointer; }
+  #emergente { position: absolute; z-index: 10; pointer-events: none; padding: 4px 10px; border-radius: 6px;
+               background: var(--texto); color: var(--fondo); font-size: 13px; font-weight: 600;
+               font-variant-numeric: tabular-nums; transform: translate(-50%, -120%); white-space: nowrap; }
+  /* Boton «?» junto a cada titulo y ventana de ayuda. */
+  .interrogante { font: inherit; font-size: 11px; font-weight: 700; width: 18px; height: 18px; padding: 0;
+                  margin-left: 6px; border-radius: 50%; border: 1px solid var(--borde); background: var(--tarjeta);
+                  color: var(--acento); cursor: pointer; vertical-align: 1px; line-height: 16px; }
+  #ayuda { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .45);
+           display: flex; align-items: center; justify-content: center; padding: 10px; }
+  #ayuda[hidden] { display: none; }
+  #ayuda .caja { background: var(--tarjeta); color: var(--texto); border: 1px solid var(--borde); border-radius: 10px;
+                 max-width: 560px; width: 100%; max-height: 85vh; overflow-y: auto; padding: 12px 14px; }
+  .caja-cabecera { display: flex; justify-content: space-between; align-items: center; }
+  .caja-cabecera h3 { margin: 0; font-size: 16px; }
+  .cerrar { font: inherit; font-size: 22px; line-height: 1; background: none; border: 0; color: var(--suave);
+            cursor: pointer; padding: 0 4px; }
+  #ayuda dl { margin: 8px 0 0; font-size: 14px; }
+  #ayuda dt { font-weight: 600; margin-top: 8px; }
+  #ayuda dd { margin: 2px 0 0; color: var(--suave); }
+  /* Movil: maximo 5 px a izquierda y derecha. */
+  @media (max-width: 600px) {
+    main { padding-left: 5px; padding-right: 5px; }
+    /* Titulo y los cinco filtros del historial en una sola linea. */
+    .cabecera { gap: 4px; }
+    .filtros { gap: 2px; }
+    .filtros .boton { padding: 3px 4px; font-size: 11px; }
+    /* Historial entero en pantalla: poco espacio entre columnas, fecha y titulos en dos lineas. */
+    #tabla-historial th, #tabla-historial td { padding: 6px 2px; font-size: 12px; }
+    #tabla-historial th:first-child, #tabla-historial td:first-child { padding-left: 5px; }
+    #tabla-historial th:last-child, #tabla-historial td:last-child { padding-right: 5px; }
+    #tabla-historial th, #tabla-historial .compra td:first-child { white-space: normal; }
+    #tabla-historial .venta td:first-child { padding-left: 17px; }
+    .punto { margin-right: 4px; }
+    /* Rendimiento entero en pantalla: casi sin espacio entre columnas. */
+    #tabla-rendimiento th, #tabla-rendimiento td { padding: 6px 3px; font-size: 13px; }
+    #tabla-rendimiento th:first-child, #tabla-rendimiento td:first-child { padding-left: 6px; }
+    #tabla-rendimiento th:last-child, #tabla-rendimiento td:last-child { padding-right: 6px; }
+    #tabla-rendimiento th, #tabla-rendimiento td:first-child { white-space: normal; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div id="error" class="aviso" hidden></div>
+  <div id="contenido" hidden>
+    <button type="button" class="boton" id="ver-ajustes" aria-expanded="false" aria-label="Ver ajustes"
+            title="Ver ajustes"><span></span><span></span><span></span></button>
+    <div id="bloque-ajustes" hidden>
+      <h2 data-ayuda="Ajustes">Ajustes</h2>
+      <div class="tiles" id="ajustes"></div>
+    </div>
+    <h2 data-ayuda="Resumen">Resumen</h2>
+    <div class="tiles" id="resumen"></div>
+    <h2 data-ayuda="Rendimiento">Rendimiento</h2>
+    <div class="tabla"><table id="tabla-rendimiento">
+      <thead><tr><th></th><th>Cerrado</th><th>Esperado</th><th>Media</th></tr></thead>
+      <tbody id="rendimiento"></tbody>
+    </table></div>
+    <div class="bloque-historial">
+    <div class="cabecera">
+      <h2 data-ayuda="Historial">Historial</h2>
+      <div class="filtros" id="filtros">
+        <button type="button" class="boton activo" data-dias="1">Día</button>
+        <button type="button" class="boton" data-dias="7">Semana</button>
+        <button type="button" class="boton" data-dias="30">Mes</button>
+        <button type="button" class="boton" data-dias="0">Todo</button>
+        <span class="caja-fecha">
+          <button type="button" class="boton" id="boton-fecha">Fecha</button>
+          <input type="datetime-local" id="elegir-fecha" aria-label="Elegir fecha y hora" tabindex="-1">
+        </span>
+      </div>
+    </div>
+    <div id="desde-fecha" hidden></div>
+    <div class="sumas">
+      <span>Cerrado <b id="suma-cerrado"></b></span>
+      <span>Esperado <b id="suma-esperado"></b></span>
+      <span>Total <b id="suma-total"></b></span>
+    </div>
+    </div>
+    <div class="tabla"><table id="tabla-historial">
+      <thead><tr><th>Fecha</th><th>Entrada</th><th>Nº</th><th>Unidades</th><th>Coste</th><th>PNL total</th><th>%</th></tr></thead>
+      <tbody id="historial"></tbody>
+    </table></div>
+  </div>
+</main>
+<div id="emergente" hidden></div>
+<div id="ayuda" hidden>
+  <div class="caja" role="dialog" aria-modal="true" aria-labelledby="ayuda-titulo">
+    <div class="caja-cabecera"><h3 id="ayuda-titulo"></h3>
+      <button type="button" class="cerrar" id="ayuda-cerrar" aria-label="Cerrar">×</button></div>
+    <dl id="ayuda-texto"></dl>
+  </div>
+</div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+function num(x, dec) {
+  if (x === null || x === undefined) return "–";
+  return Number(x).toLocaleString("es-ES", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+}
+function signo(x, dec) {
+  if (x === null || x === undefined) return "–";
+  return (x > 0 ? "+" : "") + num(x, dec);
+}
+function clase(x) { return x === null || x === undefined ? "nulo" : x > 0 ? "pos" : x < 0 ? "neg" : ""; }
+function fecha(ms) {
+  return new Date(ms).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", year: "2-digit",
+                                               hour: "2-digit", minute: "2-digit" });
+}
+function celda(fila, texto, cls) {
+  const td = document.createElement("td");
+  td.textContent = texto;
+  if (cls) td.className = cls;
+  fila.appendChild(td);
+  return td;
+}
+function tiles(destino, lista) {
+  destino.replaceChildren();
+  for (const [k, v, s] of lista) {
+    const d = document.createElement("div");
+    d.className = "tile";
+    const a = document.createElement("div"); a.className = "k"; a.textContent = k;
+    const b = document.createElement("div"); b.className = "v"; b.textContent = v;
+    d.append(a, b);
+    if (s) { const c = document.createElement("div"); c.className = "s"; c.textContent = s; d.append(c); }
+    destino.appendChild(d);
+  }
+}
+
+function pintar(d) {
+  const r = d.resumen, a = d.ajustes;
+  // TOTAL: liquidez disponible + lo que se cobraria si se ejecutan las salidas
+  // pendientes + las unidades libres al precio de la ultima entrada (sin comisiones).
+  const total = r.liquidez_libre + d.pendientes.reduce((t, p) => t + p.valor * p.cantidad, 0)
+                + r.unidades_libres * (r.ultima_entrada || 0);
+  // Resultado cerrado (salidas ejecutadas) y esperado (salidas pendientes) de
+  // las entradas desde INICIO (15/12/2026 17:00).
+  const desdeInicio = d.historial.filter((f) => f.t >= INICIO && f.resultado !== null);
+  const cerradoInicio = desdeInicio.reduce((t, f) => t + (f.cerrada ? f.resultado : 0), 0);
+  const esperado = desdeInicio.reduce((t, f) => t + (f.cerrada ? 0 : f.resultado), 0);
+
+  // Precio de la ultima compra que se puede pagar con la liquidez (y el
+  // presupuesto) que queda. El bot reparte las compras que caben hasta el
+  // limite del rango, asi que la ultima queda en limite inferior - margen.
+  const restante = a.presupuesto === null ? r.liquidez_libre
+                   : Math.min(a.presupuesto - r.presupuesto_usado, r.liquidez_libre);
+  const caben = Math.floor(Math.max(restante, 0) / a.importe_entrada + 1e-9);
+  const llega = caben >= 1 && r.limite_inferior !== null ? r.limite_inferior / (1 + a.margen_pct / 100) : null;
+
+  tiles($("resumen"), [
+    ["Próxima entrada", num(r.proxima_entrada, 3)],
+    ["Liquidez llega a", num(llega, 3), caben >= 1 ? caben + " entradas más" : "sin liquidez"],
+    ["Resultado cerrado", signo(cerradoInicio, 2)],
+    ["Resultado esperado", signo(esperado, 2)],
+    ["Liquidez (usada)", num(r.liquidez, 2) + " (" + num(r.presupuesto_usado, 2) + ")"],
+    ["Siguiente ciclo", "–"],
+  ]);
+  ultimo = d;
+  cuentaAtras();
+  tiles($("ajustes"), [
+    ["Estado", d.estado === "activo" ? "Activo" : "En pausa"],
+    ["Intervalo", num(a.intervalo_min, 0) + " min"],
+    ["Margen", num(a.margen_pct, 2) + " %"],
+    ["Presupuesto", a.presupuesto === null ? "Todo" : num(a.presupuesto, 2)],
+    ["Rango", num(a.rango_pct, 2) + " %"],
+    ["Límite superior", num(a.limite_superior, 2)],
+    ["Importe por entrada", num(a.importe_entrada, 2)],
+  ]);
+
+  // Rendimiento sobre el presupuesto (o sobre el total si es «todo»), en los
+  // dias transcurridos desde la primera entrada. Mensual y APR anual: simple,
+  // proporcional al tiempo. APR compuesto: reinvirtiendo cada dia.
+  baseRend = a.presupuesto === null ? total : a.presupuesto;
+  pintarHistorial();
+  pintarRendimiento();
+  repintarPopup();
+
+  $("error").hidden = true;
+  $("contenido").hidden = false;
+}
+
+// La pagina cuenta desde el 15/12/2026 a las 17:00 (hora de Madrid = 16:00 UTC).
+// Lo anterior sigue en el archivo del servidor; solo se ve eligiendo una FECHA anterior.
+const INICIO = Date.UTC(2026, 11, 15, 16, 0);
+
+// Rendimiento: solo las entradas desde INICIO (o desde la FECHA elegida) y los
+// dias desde esa fecha/hora.
+let baseRend = null;
+function pintarRendimiento() {
+  const d = ultimo;
+  if (!d) return;
+  const base = baseRend;
+  const desde = filtroFecha !== null ? filtroFecha : INICIO;
+  const vistas = d.historial.filter((f) => f.t >= desde && f.resultado !== null);
+  const cerrado = vistas.reduce((t, f) => t + (f.cerrada ? f.resultado : 0), 0);
+  const esperado = vistas.reduce((t, f) => t + (f.cerrada ? 0 : f.resultado), 0);
+  const dias = Math.max(0, (Date.now() - desde) / 86400000);
+  const todo = cerrado + esperado;
+  // Filas = medidas, columnas = escenarios. Tocar una celda de porcentaje
+  // muestra 1 segundo su valor absoluto (base x porcentaje).
+  const rend = $("rendimiento");
+  rend.replaceChildren();
+  const ok = base > 0 && dias > 0;
+  const escenarios = [cerrado, todo, (cerrado + todo) / 2].map((res) => {
+    const p = ok ? res / base : null;
+    return {
+      res: res,
+      rendimiento: p,
+      mensual: ok ? p * 30.4375 / dias : null,
+      anual: ok ? p * 365 / dias : null,
+      compuesto: ok && p / dias > -1 ? Math.pow(1 + p / dias, 365) - 1 : null,
+    };
+  });
+  const pct = (x) => x === null || !isFinite(x) ? "–" : signo(x * 100, 2) + " %";
+  const tr0 = document.createElement("tr");
+  celda(tr0, "Resultado");
+  for (const e of escenarios) celda(tr0, signo(e.res, 2), clase(e.res));
+  rend.appendChild(tr0);
+  for (const [nombre, clave] of [["Rendimiento", "rendimiento"], ["Mensual", "mensual"],
+                                 ["APR anual", "anual"], ["APR compuesto", "compuesto"]]) {
+    const tr = document.createElement("tr");
+    celda(tr, nombre);
+    for (const e of escenarios) {
+      const x = e[clave];
+      const td = celda(tr, pct(x), clase(x));
+      if (x !== null && isFinite(x)) {
+        td.dataset.absoluto = signo(base * x, 2);
+        td.classList.add("tocable");
+      }
+    }
+    rend.appendChild(tr);
+  }
+}
+
+// Filtro del historial por fecha de compra: ultimas 24 h, 7 dias, 30 dias o todo.
+let filtroDias = 1;
+let filtroFecha = null;
+const abiertas = new Set(); // compras desplegadas (se mantienen al refrescar) // ms de la fecha/hora elegida con FECHA, o null
+function pintarHistorial() {
+  const d = ultimo;
+  if (!d) return;
+  const desde = filtroFecha !== null ? filtroFecha
+                : filtroDias ? Math.max(INICIO, Date.now() - filtroDias * 86400000) : INICIO;
+  // Una fila por compra (de la mas reciente a la mas antigua) con sus ventas
+  // plegadas debajo, de mayor a menor precio.
+  const grupos = new Map();
+  for (const f of d.historial) {
+    if (f.t < desde) continue;
+    const clave = f.t + "|" + f.entrada;
+    if (!grupos.has(clave)) grupos.set(clave, { clave: clave, t: f.t, entrada: f.entrada, unidades: f.unidades,
+                                                coste: f.coste, ventas: [] });
+    if (f.salida !== null) grupos.get(clave).ventas.push(f);
+  }
+  const lista = [...grupos.values()].sort((x, y) => y.t - x.t || y.entrada - x.entrada);
+  const hist = $("historial");
+  hist.replaceChildren();
+  for (const g of lista) {
+    g.ventas.sort((x, y) => y.salida - x.salida);
+    const conPnl = g.ventas.filter((v) => v.resultado !== null);
+    const pnl = conPnl.length ? conPnl.reduce((t, v) => t + v.resultado, 0) : null;
+    const abierta = abiertas.has(g.clave);
+    const tr = document.createElement("tr");
+    tr.className = "compra" + (abierta ? " abierta" : "");
+    tr.dataset.clave = g.clave;
+    // Flecha y dia juntos (sin partir); la hora puede pasar a la linea siguiente.
+    const [dia, hora] = fecha(g.t).split(", ");
+    const td = celda(tr, "");
+    const primera = document.createElement("span");
+    primera.style.whiteSpace = "nowrap";
+    const flecha = document.createElement("span");
+    flecha.className = "flecha";
+    flecha.textContent = g.ventas.length ? "▸" : "";
+    primera.append(flecha, dia + (hora ? "," : ""));
+    td.append(primera, hora ? " " + hora : "");
+    celda(tr, num(g.entrada, 3));
+    celda(tr, String(g.ventas.length));
+    celda(tr, num(g.unidades, 2));
+    celda(tr, num(g.coste, 2));
+    celda(tr, signo(pnl, 3), clase(pnl));
+    // %: PNL total sobre el coste de la compra.
+    const pc = pnl !== null && g.coste > 0 ? pnl / g.coste * 100 : null;
+    celda(tr, pc === null ? "–" : signo(pc, 2) + " %", clase(pc));
+    hist.appendChild(tr);
+    if (!abierta) continue;
+    for (const v of g.ventas) {
+      const fv = document.createElement("tr");
+      fv.className = "venta";
+      const tv = celda(fv, "Salida");
+      const punto = document.createElement("span");
+      punto.className = "punto" + (v.cerrada ? " cerrada" : "");
+      tv.prepend(punto);
+      celda(fv, num(v.salida, 3));
+      celda(fv, ""); celda(fv, ""); celda(fv, "");
+      celda(fv, signo(v.resultado, 3), clase(v.resultado));
+      celda(fv, "");
+      hist.appendChild(fv);
+    }
+  }
+  // Linea bajo el titulo: suma de lo filtrado. Cerrado = salidas ejecutadas,
+  // esperado = salidas pendientes, total = los dos.
+  const vistas = d.historial.filter((f) => f.t >= desde && f.resultado !== null);
+  const cerrado = vistas.reduce((t, f) => t + (f.cerrada ? f.resultado : 0), 0);
+  const esperado = vistas.reduce((t, f) => t + (f.cerrada ? 0 : f.resultado), 0);
+  for (const [id, x] of [["suma-cerrado", cerrado], ["suma-esperado", esperado],
+                         ["suma-total", cerrado + esperado]]) {
+    $(id).textContent = signo(x, 3);
+    $(id).className = clase(x);
+  }
+}
+$("historial").addEventListener("click", (ev) => {
+  const tr = ev.target.closest("tr.compra");
+  if (!tr) return;
+  const clave = tr.dataset.clave;
+  if (abiertas.has(clave)) abiertas.delete(clave); else abiertas.add(clave);
+  pintarHistorial();
+});
+function marcarFiltro(activo) {
+  for (const x of $("filtros").querySelectorAll(".boton")) x.classList.toggle("activo", x === activo);
+}
+$("filtros").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-dias]");
+  if (!b) return;
+  filtroDias = Number(b.dataset.dias);
+  const habiaFecha = filtroFecha !== null;
+  filtroFecha = null;
+  $("desde-fecha").hidden = true;
+  marcarFiltro(b);
+  pintarHistorial();
+  if (habiaFecha) { pintarRendimiento(); repintarPopup(); }
+});
+// FECHA: selector de fecha/hora del navegador. Desde esa fecha/hora hasta ahora;
+// cambia el historial y tambien la tabla de rendimiento.
+function abrirSelectorFecha() {
+  const inp = $("elegir-fecha");
+  try { inp.showPicker(); } catch (e) { inp.focus(); }
+}
+$("boton-fecha").addEventListener("click", abrirSelectorFecha);
+$("elegir-fecha").addEventListener("change", () => {
+  const v = $("elegir-fecha").value;
+  if (!v) return;
+  const ms = new Date(v).getTime();
+  if (!isFinite(ms)) return;
+  filtroFecha = ms;
+  $("desde-fecha").textContent = "Desde " + new Date(ms).toLocaleString("es-ES", { day: "2-digit",
+    month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
+  $("desde-fecha").hidden = false;
+  marcarFiltro($("boton-fecha"));
+  pintarHistorial();
+  pintarRendimiento();
+  repintarPopup();
+});
+
+// Cuenta atras hasta el siguiente ciclo: el bot hace sus ciclos en los
+// multiplos de su intervalo en el reloj (con 15 min: :00, :15, :30, :45).
+let ultimo = null;
+function cuentaAtras() {
+  const tiles = $("resumen").querySelectorAll(".tile .v");
+  if (!ultimo || !tiles.length) return;
+  const celda = tiles[tiles.length - 1];
+  if (ultimo.estado !== "activo") { celda.textContent = "En pausa"; return; }
+  const periodo = ultimo.ajustes.intervalo_min * 60000;
+  const ahora = Date.now();
+  const falta = Math.max(0, Math.floor(ahora / periodo) * periodo + periodo - ahora);
+  const s = Math.ceil(falta / 1000);
+  celda.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") + " min";
+}
+setInterval(cuentaAtras, 1000);
+
+async function cargar() {
+  try {
+    const resp = await fetch("datos.json?t=" + Date.now(), { cache: "no-store" });
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    pintar(await resp.json());
+  } catch (e) {
+    if ($("contenido").hidden) {
+      $("error").textContent = "Todavía no hay datos.";
+      $("error").hidden = false;
+    }
+  }
+}
+$("ver-ajustes").addEventListener("click", () => {
+  const bloque = $("bloque-ajustes");
+  bloque.hidden = !bloque.hidden;
+  $("ver-ajustes").setAttribute("aria-label", bloque.hidden ? "Ver ajustes" : "Ocultar ajustes");
+  $("ver-ajustes").setAttribute("aria-expanded", String(!bloque.hidden));
+});
+// Popup con el valor absoluto de una celda de porcentaje.
+// Con raton: aparece al pasar por encima y se quita al salir de la celda.
+// Tactil: aparece al tocar y se quita al tocar otra parte de la pagina
+// (o se mueve, si se toca otro porcentaje).
+let celdaPopup = null, posPopup = null;
+function mostrarPopup(td) {
+  const caja = td.getBoundingClientRect();
+  const em = $("emergente");
+  em.textContent = td.dataset.absoluto;
+  em.style.left = (caja.left + window.scrollX + caja.width / 2) + "px";
+  em.style.top = (caja.top + window.scrollY) + "px";
+  em.hidden = false;
+  celdaPopup = td;
+  posPopup = [td.parentElement.rowIndex, td.cellIndex];
+}
+function ocultarPopup() { $("emergente").hidden = true; celdaPopup = null; posPopup = null; }
+$("rendimiento").addEventListener("pointerover", (ev) => {
+  if (ev.pointerType !== "mouse") return;
+  const td = ev.target.closest("td[data-absoluto]");
+  if (td) mostrarPopup(td);
+});
+$("rendimiento").addEventListener("pointerout", (ev) => {
+  if (ev.pointerType !== "mouse" || !celdaPopup) return;
+  if (!celdaPopup.contains(ev.relatedTarget)) ocultarPopup();
+});
+document.addEventListener("click", (ev) => {
+  const td = ev.target.closest("td[data-absoluto]");
+  if (td) mostrarPopup(td); else ocultarPopup();
+});
+// Al refrescar los datos la tabla se vuelve a pintar: el popup abierto pasa
+// a la celda nueva de la misma posicion, con su valor actualizado.
+function repintarPopup() {
+  if (!posPopup) return;
+  const [fila, col] = posPopup;
+  const tabla = $("tabla-rendimiento");
+  const td = tabla.rows[fila] && tabla.rows[fila].cells[col];
+  if (td && td.dataset.absoluto) mostrarPopup(td); else ocultarPopup();
+}
+// Ayuda de cada seccion: boton «?» a la derecha del titulo.
+const AYUDA = {
+  Ajustes: [
+    ["Estado", "Activo si el bot hace sus ciclos; En pausa si está parado."],
+    ["Intervalo", "Minutos entre ciclos. Los ciclos caen en múltiplos del reloj (con 15 min: :00, :15, :30, :45)."],
+    ["Margen", "Distancia entre cada entrada y su salida. La salida se pone a entrada × (1 + margen)."],
+    ["Presupuesto", "Lo máximo que se puede tener usado a la vez. «Todo» = toda la liquidez libre."],
+    ["Rango", "Hasta qué % por debajo de la salida más alta se reparten las entradas."],
+    ["Límite superior", "Si no hay ninguna salida pendiente, no se empieza por encima de este precio."],
+    ["Importe por entrada", "Cantidad fija de cada entrada."],
+  ],
+  Resumen: [
+    ["Próxima entrada", "Precio de la siguiente entrada. «–» si no queda presupuesto o se ha llegado al final del rango."],
+    ["Liquidez llega a", "Precio de la última entrada que se puede pagar con lo que queda; debajo, cuántas entradas más caben."],
+    ["Resultado cerrado", "Suma de las salidas ya ejecutadas de las entradas desde el 15/12/26 a las 17:00, con comisiones descontadas."],
+    ["Resultado esperado", "Lo que darían las salidas pendientes de las entradas desde el 15/12/26 a las 17:00 si se ejecutan a su precio, con comisiones."],
+    ["Liquidez (usada)", "Saldo total; entre paréntesis lo usado = importe por entrada × salidas pendientes."],
+    ["Siguiente ciclo", "Cuenta atrás hasta la próxima revisión del bot."],
+  ],
+  Rendimiento: [
+    ["Base", "El presupuesto; con «Todo», el total (liquidez libre + salidas pendientes a su precio + unidades libres al precio de la última entrada)."],
+    ["Días", "Desde el 15/12/26 a las 17:00; con el filtro Fecha, desde la fecha/hora elegida. Solo cuentan las entradas desde entonces."],
+    ["Columnas", "Cerrado (solo lo ejecutado), Esperado (cerrado + pendientes) y la media de los dos."],
+    ["Rendimiento", "Resultado / base."],
+    ["Mensual", "Rendimiento × 30,44 / días."],
+    ["APR anual", "Rendimiento × 365 / días."],
+    ["APR compuesto", "Reinvirtiendo cada día: (1 + rendimiento / días)^365 − 1."],
+    ["Valor en dinero", "Al pasar el ratón por un % (o tocarlo en el móvil) sale su valor en dinero. Son estimaciones: el pasado no asegura el futuro."],
+  ],
+  Historial: [
+    ["Filas", "Una fila por compra, de la más reciente a la más antigua. Tócala para ver u ocultar sus salidas (de mayor a menor precio)."],
+    ["Nº", "Cuántas salidas tiene esa compra."],
+    ["Unidades", "Cantidad comprada en esa orden."],
+    ["Coste", "Lo pagado por esa compra, comisión incluida."],
+    ["PNL total", "Suma del resultado de todas sus salidas si se ejecutan (las cerradas con lo cobrado y las abiertas a su precio), con comisiones descontadas."],
+    ["%", "PNL total sobre el coste de la compra."],
+    ["Puntos", "Verde: salida cerrada. Gris: abierta (resultado esperado a su precio de salida)."],
+    ["Filtros", "Por fecha de entrada: Día (24 h), Semana (7 días), Mes (30 días), Todo (desde el 15/12/26 a las 17:00; nada anterior), o Fecha (desde la fecha/hora que elijas hasta ahora, también anterior). Cerrado, Esperado y Total suman solo lo filtrado. Fecha cambia también la tabla de Rendimiento."],
+  ],
+};
+function abrirAyuda(seccion) {
+  $("ayuda-titulo").textContent = seccion;
+  const dl = $("ayuda-texto");
+  dl.replaceChildren();
+  for (const [k, v] of AYUDA[seccion]) {
+    const dt = document.createElement("dt"); dt.textContent = k;
+    const dd = document.createElement("dd"); dd.textContent = v;
+    dl.append(dt, dd);
+  }
+  $("ayuda").hidden = false;
+}
+function cerrarAyuda() { $("ayuda").hidden = true; }
+for (const h of document.querySelectorAll("h2[data-ayuda]")) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "interrogante";
+  b.textContent = "?";
+  b.setAttribute("aria-label", "Qué significa " + h.dataset.ayuda);
+  b.addEventListener("click", () => abrirAyuda(h.dataset.ayuda));
+  h.appendChild(b);
+}
+$("ayuda-cerrar").addEventListener("click", cerrarAyuda);
+$("ayuda").addEventListener("click", (ev) => { if (ev.target === $("ayuda")) cerrarAyuda(); });
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") cerrarAyuda(); });
+cargar();
+setInterval(cargar, 60000);
+</script>
+</body>
+</html>
